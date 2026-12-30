@@ -80,8 +80,14 @@ class RateLimitMiddlewareTests(unittest.IsolatedAsyncioTestCase):
         authorization: str | None = None,
         user_id: str | None = None,
         path: str = "/",
+        forwarded_for: str | None = None,
     ) -> JSONResponse:
-        ip_key = f"rate_limit:ip:{client_host}"
+        rate_limit_ip = (
+            forwarded_for.split(",", maxsplit=1)[0].strip()
+            if forwarded_for is not None
+            else client_host
+        )
+        ip_key = f"rate_limit:ip:{rate_limit_ip}"
         if ip_key not in self.keys:
             self.keys.append(ip_key)
 
@@ -93,6 +99,8 @@ class RateLimitMiddlewareTests(unittest.IsolatedAsyncioTestCase):
         headers = []
         if authorization is not None:
             headers.append((b"authorization", authorization.encode("ascii")))
+        if forwarded_for is not None:
+            headers.append((b"x-forwarded-for", forwarded_for.encode("ascii")))
 
         request = Request({
             "type": "http",
@@ -151,6 +159,34 @@ class RateLimitMiddlewareTests(unittest.IsolatedAsyncioTestCase):
             statuses.append(response.status_code)
 
         self.assertEqual(statuses, [401, 401, 401, 429])
+
+    async def test_vercel_uses_validated_forwarded_client_ip(self) -> None:
+        with patch.dict(os.environ, {"VERCEL": "1"}):
+            response = await self.send_request(
+                "10.0.0.8",
+                forwarded_for="198.51.100.23",
+            )
+
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(
+            await self.client.exists("rate_limit:ip:198.51.100.23"),
+            1,
+        )
+        self.assertEqual(
+            await self.client.exists("rate_limit:ip:10.0.0.8"),
+            0,
+        )
+
+    async def test_vercel_rejects_missing_or_invalid_forwarded_ip(self) -> None:
+        with patch.dict(os.environ, {"VERCEL": "1"}):
+            missing = await self.send_request("10.0.0.8")
+            invalid = await self.send_request(
+                "10.0.0.9",
+                forwarded_for="not-an-ip",
+            )
+
+        self.assertEqual(missing.status_code, 400)
+        self.assertEqual(invalid.status_code, 400)
 
     async def test_user_limit_applies_across_different_ips(self) -> None:
         user_id = self.new_user_id()

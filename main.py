@@ -1,5 +1,6 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+import ipaddress
 import logging
 import os
 from urllib.parse import urlsplit
@@ -89,6 +90,22 @@ app = FastAPI(
 )
 
 
+def get_client_ip(request: Request) -> str | None:
+    if os.environ.get("VERCEL") == "1":
+        forwarded_for = request.headers.get("x-forwarded-for")
+        if forwarded_for is None:
+            return None
+
+        address = forwarded_for.split(",", maxsplit=1)[0].strip()
+        try:
+            return str(ipaddress.ip_address(address))
+        except ValueError:
+            return None
+
+    client = request.client
+    return client.host if client is not None else None
+
+
 @app.middleware("http")
 async def rate_limit_middleware(
     request: Request,
@@ -97,8 +114,8 @@ async def rate_limit_middleware(
     if request.url.path in _HEALTH_PATHS or request.url.path in _DOCS_PATHS:
         return await call_next(request)
 
-    client = request.client
-    if client is None:
+    client_ip = get_client_ip(request)
+    if client_ip is None:
         return JSONResponse(
             status_code=400,
             content={"detail": "Client address unavailable"},
@@ -107,7 +124,7 @@ async def rate_limit_middleware(
     limiter = request.app.state.rate_limiter
 
     try:
-        ip_allowed = await limiter.allow(f"ip:{client.host}")
+        ip_allowed = await limiter.allow(f"ip:{client_ip}")
     except RedisError:
         logger.exception("Redis failed during IP rate-limit check")
         return JSONResponse(

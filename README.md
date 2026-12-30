@@ -306,6 +306,10 @@ runtime uses `main.py:app`, `requirements.txt`, `.python-version`, and
    expose the signing secret in a browser app. If Swagger is enabled, use
    **Authorize** and enter a short-lived token; then execute `GET /`.
 
+When running on Vercel, the middleware reads and validates Vercel's
+`X-Forwarded-For` client IP header (Vercel documents that it overwrites this
+header to prevent spoofing). Outside Vercel, it uses the ASGI client address.
+
 The Vercel configuration can be validated locally with the Vercel CLI, but an
 actual deployment requires a signed-in Vercel account and managed Redis
 credentials. The deployment platform's Redis TCP/TLS connection support,
