@@ -73,6 +73,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             client,
             capacity=3,
             refill_rate=0.01,
+            key_prefix=os.environ.get("REDIS_KEY_PREFIX", "rate_limit"),
         )
         app.state.jwt_secret = jwt_secret
         yield

@@ -54,15 +54,19 @@ class RedisTokenBucket:
         client: Redis,
         capacity: int,
         refill_rate: float,
+        key_prefix: str = "rate_limit",
     ) -> None:
         if capacity <= 0:
             raise ValueError("capacity must be positive")
         if refill_rate <= 0:
             raise ValueError("refill_rate must be positive")
+        if not key_prefix:
+            raise ValueError("key_prefix must not be empty")
 
         self.client = client
         self.capacity = float(capacity)
         self.refill_rate = refill_rate
+        self.key_prefix = key_prefix
 
     async def allow(self, key: str, cost: float = 1.0) -> bool:
         if not key:
@@ -73,7 +77,7 @@ class RedisTokenBucket:
         result = await self.client.eval(
             _TOKEN_BUCKET_SCRIPT,
             1,
-            f"rate_limit:{key}",
+            f"{self.key_prefix}:{key}",
             self.capacity,
             self.refill_rate,
             cost,

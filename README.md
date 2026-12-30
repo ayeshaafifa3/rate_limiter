@@ -267,6 +267,12 @@ runtime uses `main.py:app`, `requirements.txt`, `.python-version`, and
    deployment platform when the provider allows it. Do not use the
    Docker Compose Redis container as a Vercel database; it is local to Docker.
 
+   You may reuse an existing Redis database if it is yours and has spare
+   request/storage quota. Set `REDIS_KEY_PREFIX` to a unique value for this
+   project (for example, `rate_limiter_vercel_demo`) so its bucket keys do not
+   collide with the other application. The database's capacity and request
+   quota are still shared.
+
 2. Create/import the public GitHub repository, then in Vercel choose **Add
    New → Project**, import `ayeshaafifa3/rate_limiter`, keep the repository
    root as the Root Directory, and deploy it with the FastAPI framework
@@ -280,6 +286,7 @@ runtime uses `main.py:app`, `requirements.txt`, `.python-version`, and
    | `APP_ENV` | `production` |
    | `JWT_SECRET` | A generated random secret of at least 32 bytes |
    | `REDIS_URL` | The provider's `rediss://` connection URL |
+   | `REDIS_KEY_PREFIX` | A unique namespace such as `rate_limiter_vercel_demo` |
    | `ENABLE_API_DOCS` | `true` to expose the interactive Swagger UI |
 
    Mark secrets as sensitive when the dashboard offers that option. Never put

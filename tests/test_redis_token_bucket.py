@@ -47,6 +47,27 @@ class RedisTokenBucketTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(await limiter.allow(alice))
         self.assertTrue(await limiter.allow(bob))
 
+    async def test_custom_prefix_isolates_bucket_state(self) -> None:
+        key = f"test:{uuid4().hex}"
+        prefix = f"rate_limiter_demo:{uuid4().hex}"
+        self.keys.append(f"{prefix}:{key}")
+        self.keys.append(f"rate_limit:{key}")
+        first_limiter = RedisTokenBucket(
+            self.client,
+            capacity=1,
+            refill_rate=0.000001,
+            key_prefix=prefix,
+        )
+        second_limiter = RedisTokenBucket(
+            self.client,
+            capacity=1,
+            refill_rate=0.000001,
+        )
+
+        self.assertTrue(await first_limiter.allow(key))
+        self.assertFalse(await first_limiter.allow(key))
+        self.assertTrue(await second_limiter.allow(key))
+
     async def test_concurrent_requests_respect_capacity(self) -> None:
         limiter = RedisTokenBucket(self.client, capacity=3, refill_rate=0.000001)
         key = self.new_key()
